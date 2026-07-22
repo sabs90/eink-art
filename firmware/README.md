@@ -55,6 +55,31 @@ then in the firmware's own web UI set:
 - **Rotation interval**: how often to wake and fetch (e.g. 60 min) — this is the
   device-side counterpart of the server's update interval
 
+## Watching serial logs
+
+The board exposes **two** USB serial ports — logs are only on the UART0 one:
+
+- `/dev/cu.wchusbserial*` → **UART0 console: all logs, 115200 baud** ← use this
+- `/dev/cu.usbmodem*` → native USB: flashing only (console deliberately not routed
+  here — a host holding the port open without draining it can stall the firmware)
+
+```bash
+# ESP-IDF monitor (best: auto-decodes crash backtraces; exit Ctrl+])
+cd firmware/esp32-photoframe && . ~/esp/esp-idf/export.sh
+idf.py -p /dev/cu.wchusbserial* monitor
+
+# or PlatformIO
+pio device monitor -p /dev/cu.wchusbserial* -b 115200
+
+# or plain screen (exit: Ctrl+A then K)
+screen /dev/cu.wchusbserial* 115200
+```
+
+Expect **silence during deep sleep** — that's normal operation, not a dead board. On
+wake (hourly timer or BOOT press) the boot sequence scrolls by, the frame does its
+work, then goes silent again when it re-sleeps. The web UI is likewise only reachable
+while awake; activity on it resets the auto-sleep countdown.
+
 ## Bring-up checklist (first light)
 
 1. Upload a bold, simple test image in the server UI (hard edges, all 6 colors).
