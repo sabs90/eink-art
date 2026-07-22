@@ -88,7 +88,21 @@ def main() -> None:
         '#elif defined(CONFIG_BOARD_DRIVER_SEEEDSTUDIO_XIAO_EE02)',
     )
 
-    # 5. boards.json: register for build tooling --------------------------
+    # 5. WiFi modem power-save workaround ---------------------------------
+    # On this board (IDF v6.0.2) modem-sleep's PHY re-enable path crashes with
+    # ESP_ERR_NO_MEM in phy_track_pll_init (pm_dream -> esp_phy_enable ->
+    # esp_timer_create) ~20s after boot, causing a reboot loop. Disabling WiFi
+    # power save removes the pm_dream path; battery impact is negligible since
+    # the frame deep-sleeps between rotations. Revisit when upstream/IDF fixes.
+    patch(
+        fw / "main" / "wifi_manager.c",
+        "    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_MIN_MODEM));  // Enable power save at boot/connect",
+        "    // WAVESHARE_EPAPER_133E6: WIFI_PS_MIN_MODEM triggers a NO_MEM crash loop in\n"
+        "    // phy_track_pll_init on IDF v6.0.2 (pm_dream PHY re-enable). Keep PS off.\n"
+        "    ESP_ERROR_CHECK(esp_wifi_set_ps(WIFI_PS_NONE));",
+    )
+
+    # 6. boards.json: register for build tooling --------------------------
     boards_path = fw / "boards" / "boards.json"
     boards = json.loads(boards_path.read_text())
     if not any(b["id"] == "waveshare_epaper_133e6" for b in boards):
