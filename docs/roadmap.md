@@ -33,11 +33,16 @@ Priority: **get a picture on the wall fast**, then harden and add features.
       driver loads, OPI flash + 16MB PSRAM detected, battery reads 4209 mV, 960KB
       frame buffer allocated.
 - [x] Provision WiFi via the frame's captive portal (`PhotoFrame - 6DF10`).
-- [ ] Deploy server container on the NAS ([deployment.md](deployment.md)); point the
-      frame at `/api/snille/image` with the device token.
-- [ ] First light: verify colors/halves with a bold test image; check battery reading
-      against a multimeter.
-- [ ] Full wake→fetch→display→sleep cycle working on battery at hourly cadence.
+- [x] Deploy server container on the NAS (`woodhouse:8080`); frame configured with
+      URL rotation mode + bearer token.
+- [x] **First light achieved 2026-07-23**: full download → decode → 960KB dual-controller
+      render verified over serial. Required fixing an IDF v6.0.2 crash loop
+      (`WIFI_PS_NONE` patch in the board port — modem-sleep PHY re-init hit NO_MEM ~20s
+      after boot, which also deadlocked rotation via a prematurely-persisted ETag).
+- [ ] Full wake→fetch→display→sleep cycle validated on battery at hourly cadence
+      (unplug USB, let it run a day).
+- [ ] Colors/halves eyeball check against the on-screen preview; battery reading vs
+      multimeter.
 
 **Exit:** an uploaded image shows on the panel; changing the image in the UI updates it on
 the next wake.
