@@ -1,0 +1,112 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>eink-art</title>
+<style>
+  :root { color-scheme: light dark; }
+  body { font-family: -apple-system, system-ui, sans-serif; max-width: 1100px;
+         margin: 2rem auto; padding: 0 1rem; line-height: 1.5; }
+  h1 { font-weight: 600; } h2 { margin-top: 2.5rem; font-weight: 600; }
+  .row { display: flex; gap: 2rem; flex-wrap: wrap; align-items: flex-start; }
+  .card { border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+          border-radius: 10px; padding: 1rem 1.25rem; flex: 1; min-width: 280px; }
+  .grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+          gap: 1rem; }
+  .tile { border: 1px solid color-mix(in srgb, currentColor 20%, transparent);
+          border-radius: 10px; padding: .6rem; text-align: center; }
+  .tile.active { border-color: #2e7; border-width: 2px; }
+  .tile img { width: 100%; border-radius: 6px; aspect-ratio: 3/4; object-fit: cover; }
+  .tile .name { font-size: .8rem; overflow: hidden; text-overflow: ellipsis;
+                white-space: nowrap; margin: .4rem 0; }
+  .preview img { max-width: 320px; border-radius: 8px; border: 1px solid #8884; }
+  form.inline { display: inline; }
+  button { cursor: pointer; border-radius: 6px; border: 1px solid #8886;
+           padding: .3rem .8rem; background: transparent; }
+  button.primary { background: #2563eb; border-color: #2563eb; color: white; }
+  label { display: block; margin: .6rem 0 .2rem; font-size: .9rem; }
+  input[type=number], select { padding: .3rem; border-radius: 6px; border: 1px solid #8886; }
+  code { background: #8882; padding: .1rem .4rem; border-radius: 4px; font-size: .85em; }
+  table { border-collapse: collapse; width: 100%; font-size: .9rem; }
+  td, th { text-align: left; padding: .3rem .6rem; border-bottom: 1px solid #8883; }
+  .muted { opacity: .65; font-size: .85rem; }
+</style>
+</head>
+<body>
+<h1>🖼 eink-art</h1>
+
+<div class="row">
+  <div class="card preview">
+    <h2 style="margin-top:0">Now showing</h2>
+    {% if frame %}
+      <img src="/preview/{{ current_id }}.png" alt="Panel preview">
+      <p class="muted">Exact 6-color dithered output · hash <code>{{ frame['hash'] }}</code></p>
+    {% else %}
+      <p class="muted">No active image — upload one below.</p>
+    {% endif %}
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Settings</h2>
+    <form method="post" action="/settings">
+      <label>Update interval (seconds)</label>
+      <input type="number" name="update_interval_secs" min="60"
+             value="{{ settings.update_interval_secs }}">
+      <label>Mode</label>
+      <select name="mode">
+        <option value="single" {% if settings.mode == 'single' %}selected{% endif %}>Single image</option>
+        <option value="cycle" {% if settings.mode == 'cycle' %}selected{% endif %}>Cycle through library</option>
+      </select>
+      <label>
+        <input type="checkbox" name="auto_rotate" {% if settings.auto_rotate == '1' %}checked{% endif %}>
+        Auto-rotate landscape images
+      </label>
+      <p><button class="primary" type="submit">Save</button></p>
+    </form>
+    <p class="muted">Device token: <code>{{ settings.device_token }}</code></p>
+  </div>
+
+  <div class="card">
+    <h2 style="margin-top:0">Device</h2>
+    {% if devices %}
+    <table>
+      <tr><th>ID</th><th>Last seen</th><th>Battery</th><th>FW</th></tr>
+      {% for d in devices %}
+      <tr>
+        <td>{{ d['id'] }}</td>
+        <td>{% if d['last_seen'] %}{{ ((now - d['last_seen']) // 60) }} min ago{% else %}—{% endif %}</td>
+        <td>{% if d['battery_mv'] %}{{ d['battery_mv'] }} mV{% else %}—{% endif %}</td>
+        <td>{{ d['fw_version'] or '—' }}</td>
+      </tr>
+      {% endfor %}
+    </table>
+    {% else %}
+    <p class="muted">No device has checked in yet.</p>
+    {% endif %}
+  </div>
+</div>
+
+<h2>Library</h2>
+<form method="post" action="/upload" enctype="multipart/form-data">
+  <input type="file" name="file" accept="image/*" required>
+  <button class="primary" type="submit">Upload</button>
+</form>
+
+<div class="grid" style="margin-top:1rem">
+  {% for img in images %}
+  <div class="tile {% if img['id'] == current_id %}active{% endif %}">
+    <img src="/thumbs/{{ img['id'] }}.jpg" alt="{{ img['filename'] }}" loading="lazy">
+    <div class="name">{{ img['filename'] }}</div>
+    <form class="inline" method="post" action="/images/{{ img['id'] }}/activate">
+      <button type="submit" {% if img['id'] == current_id %}disabled{% endif %}>Show</button>
+    </form>
+    <form class="inline" method="post" action="/images/{{ img['id'] }}/delete"
+          onsubmit="return confirm('Delete {{ img['filename'] }}?')">
+      <button type="submit">✕</button>
+    </form>
+  </div>
+  {% endfor %}
+</div>
+</body>
+</html>

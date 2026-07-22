@@ -1,0 +1,17 @@
+# Deploy on Synology: Container Manager -> Project -> point at this file.
+services:
+  eink-art:
+    build: .
+    container_name: eink-art
+    ports:
+      - "8080:8080"
+    volumes:
+      - eink-data:/data
+    environment:
+      # Uncomment to password-protect the web UI (user: anything, e.g. "admin")
+      # ADMIN_PASSWORD: change-me
+      TZ: America/New_York
+    restart: unless-stopped
+
+volumes:
+  eink-data:

@@ -1,0 +1,9 @@
+__pycache__/
+*.pyc
+.venv/
+.pytest_cache/
+server/data/
+data/
+firmware/esp32-photoframe/
+.DS_Store
+*.egg-info/
