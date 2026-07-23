@@ -88,8 +88,14 @@
 </div>
 
 <h2>Library</h2>
+{% if uploaded is not none %}
+<p class="muted">
+  Uploaded {{ uploaded }} image{{ '' if uploaded == '1' else 's' }}{%
+  if skipped and skipped != '0' %}, skipped {{ skipped }} (not valid images){% endif %}.
+</p>
+{% endif %}
 <form method="post" action="/upload" enctype="multipart/form-data">
-  <input type="file" name="file" accept="image/*" required>
+  <input type="file" name="files" accept="image/*" multiple required>
   <button class="primary" type="submit">Upload</button>
 </form>
 

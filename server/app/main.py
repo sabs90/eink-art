@@ -159,38 +159,51 @@ def index(request: Request):
             "current_id": current_id,
             "frame": frame,
             "now": int(time.time()),
+            "uploaded": request.query_params.get("uploaded"),
+            "skipped": request.query_params.get("skipped"),
         },
     )
 
 
-@app.post("/upload", dependencies=[ui])
-async def upload(file: UploadFile):
-    raw = await file.read()
+def _ingest_image(conn, filename: str, raw: bytes) -> None:
+    """Validate and store one image; raises ValueError on invalid data."""
     try:  # validate + normalize orientation before anything touches disk
         with Image.open(io.BytesIO(raw)) as im:
             im.verify()
-    except Exception:
-        raise HTTPException(status_code=400, detail="not a valid image")
+    except Exception as exc:
+        raise ValueError("not a valid image") from exc
+    cur = conn.execute(
+        "INSERT INTO images (filename, orig_path, uploaded_at) VALUES (?, '', ?)",
+        (filename or "untitled", int(time.time())),
+    )
+    image_id = cur.lastrowid
+    ext = Path(filename or "").suffix.lower() or ".img"
+    orig_path = db.ORIGINALS_DIR / f"{image_id}{ext}"
+    orig_path.write_bytes(raw)
+    conn.execute("UPDATE images SET orig_path = ? WHERE id = ?", (str(orig_path), image_id))
+    # thumbnail for the library grid
+    with Image.open(io.BytesIO(raw)) as im:
+        thumb = ImageOps.exif_transpose(im).convert("RGB")
+        thumb.thumbnail((400, 400))
+        thumb.save(db.THUMBS_DIR / f"{image_id}.jpg", quality=85)
+    # first upload becomes active automatically
+    if not db.get_setting(conn, "active_image_id"):
+        db.set_setting(conn, "active_image_id", str(image_id))
+
+
+@app.post("/upload", dependencies=[ui])
+async def upload(files: list[UploadFile]):
+    uploaded, skipped = 0, 0
     with db.connect() as conn:
-        cur = conn.execute(
-            "INSERT INTO images (filename, orig_path, uploaded_at) VALUES (?, '', ?)",
-            (file.filename or "untitled", int(time.time())),
-        )
-        image_id = cur.lastrowid
-        ext = Path(file.filename or "").suffix.lower() or ".img"
-        orig_path = db.ORIGINALS_DIR / f"{image_id}{ext}"
-        orig_path.write_bytes(raw)
-        conn.execute("UPDATE images SET orig_path = ? WHERE id = ?", (str(orig_path), image_id))
-        # thumbnail for the library grid
-        with Image.open(io.BytesIO(raw)) as im:
-            thumb = ImageOps.exif_transpose(im).convert("RGB")
-            thumb.thumbnail((400, 400))
-            thumb.save(db.THUMBS_DIR / f"{image_id}.jpg", quality=85)
-        # first upload becomes active automatically
-        if not db.get_setting(conn, "active_image_id"):
-            db.set_setting(conn, "active_image_id", str(image_id))
+        for file in files:
+            raw = await file.read()
+            try:
+                _ingest_image(conn, file.filename or "untitled", raw)
+                uploaded += 1
+            except ValueError:
+                skipped += 1
         conn.commit()
-    return RedirectResponse("/", status_code=303)
+    return RedirectResponse(f"/?uploaded={uploaded}&skipped={skipped}", status_code=303)
 
 
 @app.post("/images/{image_id}/activate", dependencies=[ui])

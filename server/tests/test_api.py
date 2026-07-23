@@ -24,12 +24,16 @@ def client(tmp_path, monkeypatch):
         yield c
 
 
-def upload_png(client, color=(10, 120, 200), name="art.png"):
+def png_bytes(color=(10, 120, 200)):
     buf = io.BytesIO()
     Image.new("RGB", (1200, 1600), color).save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def upload_png(client, color=(10, 120, 200), name="art.png"):
     return client.post(
         "/upload",
-        files={"file": (name, buf.getvalue(), "image/png")},
+        files={"files": (name, png_bytes(color), "image/png")},
         follow_redirects=False,
     )
 
@@ -120,6 +124,31 @@ def test_snille_endpoint_serves_dithered_png_with_etag(client):
         headers={**auth(client), "If-None-Match": r.headers["etag"]},
     )
     assert r304.status_code == 304
+
+
+def test_bulk_upload(client):
+    r = client.post(
+        "/upload",
+        files=[
+            ("files", ("a.png", png_bytes((10, 20, 30)), "image/png")),
+            ("files", ("b.png", png_bytes((200, 20, 30)), "image/png")),
+            ("files", ("junk.txt", b"not an image", "text/plain")),
+        ],
+        follow_redirects=False,
+    )
+    assert r.status_code == 303
+    assert r.headers["location"] == "/?uploaded=2&skipped=1"
+
+    from app import db
+
+    with db.connect() as conn:
+        rows = conn.execute("SELECT id, filename FROM images ORDER BY id").fetchall()
+        assert [row["filename"] for row in rows] == ["a.png", "b.png"]
+        # first valid image of the batch became active
+        assert db.get_setting(conn, "active_image_id") == str(rows[0]["id"])
+    # both get thumbnails and previews
+    assert client.get("/thumbs/1.jpg").status_code == 200
+    assert client.get("/preview/2.png").status_code == 200
 
 
 def test_ui_pages_render(client):
