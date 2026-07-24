@@ -30,6 +30,7 @@ CREATE TABLE IF NOT EXISTS frames (
     hash        TEXT NOT NULL,
     packed_path TEXT NOT NULL,
     preview_path TEXT NOT NULL,
+    device_path TEXT,
     built_at    INTEGER NOT NULL,
     PRIMARY KEY (image_id, params)
 );
@@ -48,6 +49,7 @@ DEFAULT_SETTINGS = {
     "mode": "single",  # single | cycle
     "active_image_id": "",
     "auto_rotate": "1",
+    "processing_preset": "dynamic",  # see pipeline.PRESETS
 }
 
 
@@ -63,6 +65,10 @@ def init() -> None:
         d.mkdir(parents=True, exist_ok=True)
     with connect() as conn:
         conn.executescript(SCHEMA)
+        # Migration for pre-existing DBs (column added 2026-07: device-ready PNG).
+        cols = [r[1] for r in conn.execute("PRAGMA table_info(frames)")]
+        if "device_path" not in cols:
+            conn.execute("ALTER TABLE frames ADD COLUMN device_path TEXT")
         for key, value in DEFAULT_SETTINGS.items():
             conn.execute(
                 "INSERT OR IGNORE INTO settings (key, value) VALUES (?, ?)", (key, value)

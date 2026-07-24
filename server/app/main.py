@@ -109,9 +109,10 @@ def snille_image(request: Request):
     etag = f'"{frame["hash"]}"'
     if request.headers.get("if-none-match") == etag:
         return Response(status_code=304, headers={"ETag": etag})
-    # Serve the pre-dithered PNG: every pixel is already an exact palette color,
-    # so the firmware's on-device quantization becomes a lossless 1:1 mapping.
-    return FileResponse(frame["preview_path"], media_type="image/png", headers={"ETag": etag})
+    # Serve the device PNG: dithered against the panel's measured colors but
+    # written in pure theoretical colors at panel size, so the firmware's
+    # is_processed() check passes and it displays the file without re-dithering.
+    return FileResponse(frame["device_path"], media_type="image/png", headers={"ETag": etag})
 
 
 # ---------------------------------------------------------------------- web UI
@@ -146,7 +147,13 @@ def index(request: Request):
         frame = frames.current_frame(conn) if current_id else None
         settings = {
             k: db.get_setting(conn, k)
-            for k in ("update_interval_secs", "mode", "auto_rotate", "device_token")
+            for k in (
+                "update_interval_secs",
+                "mode",
+                "auto_rotate",
+                "processing_preset",
+                "device_token",
+            )
         }
         conn.commit()
     return templates.TemplateResponse(
@@ -224,6 +231,8 @@ def delete_image(image_id: int):
             for f in conn.execute("SELECT * FROM frames WHERE image_id = ?", (image_id,)):
                 Path(f["packed_path"]).unlink(missing_ok=True)
                 Path(f["preview_path"]).unlink(missing_ok=True)
+                if f["device_path"]:
+                    Path(f["device_path"]).unlink(missing_ok=True)
             conn.execute("DELETE FROM frames WHERE image_id = ?", (image_id,))
             conn.execute("DELETE FROM images WHERE id = ?", (image_id,))
             if db.get_setting(conn, "active_image_id") == str(image_id):
@@ -240,6 +249,9 @@ async def update_settings(request: Request):
         db.set_setting(conn, "update_interval_secs", str(interval))
         db.set_setting(conn, "mode", "cycle" if form.get("mode") == "cycle" else "single")
         db.set_setting(conn, "auto_rotate", "1" if form.get("auto_rotate") else "0")
+        preset = str(form.get("processing_preset", ""))
+        if preset in pipeline.PRESETS:
+            db.set_setting(conn, "processing_preset", preset)
         conn.commit()
     return RedirectResponse("/", status_code=303)
 

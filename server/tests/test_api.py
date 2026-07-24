@@ -112,18 +112,69 @@ def test_interval_setting_reflected_in_info(client):
     assert info["next_wake_secs"] == 1800
 
 
-def test_snille_endpoint_serves_dithered_png_with_etag(client):
+def test_snille_endpoint_serves_device_ready_png_with_etag(client):
     upload_png(client)
     r = client.get("/api/snille/image", headers=auth(client))
     assert r.status_code == 200
     assert r.headers["content-type"] == "image/png"
     with Image.open(io.BytesIO(r.content)) as im:
         assert im.size == (1200, 1600)
+        # Every pixel must exactly match the firmware's theoretical palette so
+        # image_processor_is_processed() passes and no on-device re-dither runs.
+        colors = {rgb for _, rgb in im.convert("RGB").getcolors(maxcolors=16)}
+    theoretical = {
+        (0, 0, 0), (255, 255, 255), (255, 255, 0),
+        (255, 0, 0), (0, 0, 255), (0, 255, 0),
+    }
+    assert colors <= theoretical
     r304 = client.get(
         "/api/snille/image",
         headers={**auth(client), "If-None-Match": r.headers["etag"]},
     )
     assert r304.status_code == 304
+
+
+def test_preview_shows_measured_panel_colors(client):
+    upload_png(client, (255, 255, 255))  # pure white source
+    r = client.get("/preview/1.png")
+    with Image.open(io.BytesIO(r.content)) as im:
+        colors = {rgb for _, rgb in im.convert("RGB").getcolors(maxcolors=16)}
+    assert colors == {(190, 200, 200)}  # measured white, not pure white
+    r = client.get("/api/snille/image", headers=auth(client))
+    with Image.open(io.BytesIO(r.content)) as im:
+        colors = {rgb for _, rgb in im.convert("RGB").getcolors(maxcolors=16)}
+    assert colors == {(255, 255, 255)}  # device PNG uses theoretical white
+
+
+def gradient_png():
+    im = Image.new("RGB", (1200, 1600))
+    px = im.load()
+    for y in range(0, 1600, 16):
+        for x in range(0, 1200, 16):
+            block = (x * 255 // 1200, y * 255 // 1600, 128)
+            for dy in range(16):
+                for dx in range(16):
+                    px[x + dx, y + dy] = block
+    buf = io.BytesIO()
+    im.save(buf, format="PNG")
+    return buf.getvalue()
+
+
+def test_preset_change_invalidates_frame(client):
+    client.post(
+        "/upload",
+        files={"files": ("grad.png", gradient_png(), "image/png")},
+        follow_redirects=False,
+    )
+    h1 = client.get("/api/device/d/frame/info", headers=auth(client)).json()["hash"]
+    client.post(
+        "/settings",
+        data={"update_interval_secs": "3600", "mode": "single",
+              "auto_rotate": "on", "processing_preset": "off"},
+        follow_redirects=False,
+    )
+    h2 = client.get("/api/device/d/frame/info", headers=auth(client)).json()["hash"]
+    assert h1 != h2
 
 
 def test_bulk_upload(client):

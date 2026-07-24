@@ -41,7 +41,7 @@
     <h2 style="margin-top:0">Now showing</h2>
     {% if frame %}
       <img src="/preview/{{ current_id }}.png" alt="Panel preview">
-      <p class="muted">Exact 6-color dithered output · hash <code>{{ frame['hash'] }}</code></p>
+      <p class="muted">Simulated panel output (measured pigment colors) · hash <code>{{ frame['hash'] }}</code></p>
     {% else %}
       <p class="muted">No active image — upload one below.</p>
     {% endif %}
@@ -57,6 +57,14 @@
       <select name="mode">
         <option value="single" {% if settings.mode == 'single' %}selected{% endif %}>Single image</option>
         <option value="cycle" {% if settings.mode == 'cycle' %}selected{% endif %}>Cycle through library</option>
+      </select>
+      <label>Color processing</label>
+      <select name="processing_preset">
+        <option value="dynamic" {% if settings.processing_preset == 'dynamic' %}selected{% endif %}>Dynamic — brighter, +30% saturation</option>
+        <option value="vivid" {% if settings.processing_preset == 'vivid' %}selected{% endif %}>Vivid — boosted colors, may over-expose</option>
+        <option value="balanced" {% if settings.processing_preset == 'balanced' %}selected{% endif %}>Balanced — protects highlights</option>
+        <option value="soft" {% if settings.processing_preset == 'soft' %}selected{% endif %}>Soft — gentler gradients</option>
+        <option value="off" {% if settings.processing_preset == 'off' %}selected{% endif %}>Off — dither only</option>
       </select>
       <label>
         <input type="checkbox" name="auto_rotate" {% if settings.auto_rotate == '1' %}checked{% endif %}>

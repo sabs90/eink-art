@@ -41,10 +41,15 @@ WiFi provisioning, battery reporting, and ETag-cached fetching for free.
 
 One deviation from the original plan: Snille's firmware decodes and dithers **on-device**
 (the S3 has plenty of PSRAM), fetching a plain image URL. So the device is pointed at
-`/api/snille/image`, which serves the server's **pre-dithered PNG** with an ETag — every
-pixel is already an exact palette color, so on-device quantization is a lossless 1:1
-mapping and the server-side preview stays exactly what the panel shows. The raw-frame
-device API below remains implemented and tested, ready for a future minimal firmware.
+`/api/snille/image`, which serves a **device-ready PNG** with an ETag. The server runs
+the full color pipeline itself (exposure/saturation/tone-map/CDR, then dithering against
+the panel's *measured* pigment colors — ported from upstream's
+`@aitjcize/epaper-image-convert`) and writes the result in pure theoretical palette
+colors at panel size. That satisfies the firmware's `image_processor_is_processed()`
+check, so the frame displays the file untouched instead of re-dithering it, and the
+server-side preview (rendered with the measured colors) stays an honest simulation of
+the panel. The raw-frame device API below remains implemented and tested, ready for a
+future minimal firmware.
 
 Wake cycle (raw-frame API design):
 

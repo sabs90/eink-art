@@ -13,9 +13,18 @@ deep-sleep wake cycles, on-device JPEG/PNG decode + dithering, ETag-cached fetch
 battery reporting, WiFi provisioning, and a device web UI — all battle-tested.
 
 Consequence for the server: the device fetches a **plain image URL** (our server's
-`/api/snille/image`, which serves the pre-dithered PNG with an ETag), rather than our
+`/api/snille/image`, which serves a device-ready PNG with an ETag), rather than our
 custom raw-frame API. The raw-frame API ([docs/device-api.md](../docs/device-api.md))
 still exists for a future minimal firmware.
+
+The server does all color processing itself (saturation/tone-map/CDR + dithering
+against the panel's *measured* pigment colors, ported from upstream's
+`@aitjcize/epaper-image-convert`) and writes the PNG in pure theoretical palette
+colors at 1200×1600. That makes the firmware's `image_processor_is_processed()`
+check pass, so it displays the file untouched — no on-device re-dither, shorter
+awake time. On the serial log expect `Image already processed, skipping processing`;
+if you instead see `Pixel (x,y) color (...) not in palette`, the server sent a
+non-device-ready image and the firmware fell back to reprocessing it.
 
 ## Setup
 
